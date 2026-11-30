@@ -1,0 +1,3 @@
+# Windows files: stored with CRLF so a raw download runs as is in cmd and Windows PowerShell.
+*.cmd -text
+*.ps1 -text
