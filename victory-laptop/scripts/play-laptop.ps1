@@ -15,14 +15,21 @@
 #   - VICTORY_ADAPTER set to the RTX card's model number. The layer's own pick skips an integrated GPU only
 #     when it reports less than 2 GB of its own memory, and the Radeon graphics in many AMD laptop CPUs
 #     report 2 GB or more with the screen attached: the game would then start on the integrated GPU.
-#   - VICTORY_PIPELINE_WORKERS=2 with less than 24 GB of RAM: fewer pipelines built at once, so less
-#     memory in use at once (docs/windows-memory.md).
+#   - With less than 24 GB of RAM (a 16 GB laptop):
+#       VICTORY_PIPELINE_WORKERS=2: the game builds 2 pipelines at a time (the layer's own choice is up to 8);
+#       VICTORY_PRELOAD_JOBS=3 (at most): the shader preload runs 3 driver-compiler processes at once, not
+#       two thirds of the CPU's threads (about 10 on a 16-thread laptop CPU), each of which can take
+#       gigabytes. Both trade time for memory. The layer's own caches already shrink by themselves under
+#       24 GB (residency::small_host_ram, issue #1520): nothing is set for those.
 #   - VICTORY_RESIDENCY_PRIORITY stays off: on an RTX 4060 Laptop with 16 GB of RAM a tester lost the
 #     device with it on (host.rs).
 #
 # Checked first: the RTX card is switched on (not an Eco / integrated-only GPU mode), the charger, Windows'
-# power mode, the RAM, whether the screen is wired to the RTX card or to the integrated GPU, Windows'
-# graphics preference for victory.exe, and choices saved in the F1 menu (a saved one wins over the launcher).
+# power mode, whether the screen is wired to the RTX card or to the integrated GPU, Windows' graphics
+# preference for victory.exe, and choices saved in the F1 menu (a saved one wins over the launcher). On the
+# memory side: RAM held back for the integrated GPU, Windows' memory compression, and whether RAM and page file
+# reach the 52 GB of commit victory.exe asks for (play.rs, MEMORY_NEEDED_GB). Short of that it does not start
+# (unless told to): Set-PageFile.cmd sets a page file that reaches it.
 #
 #   .\Play-Laptop.cmd                         check, then play
 #   .\Play-Laptop.cmd -Check                  the checks and the command only; nothing started or changed
@@ -215,22 +222,82 @@ Write-Line 'INFO' "Put the laptop maker's own app (Armoury Crate, Legion Space /
 Write-Host  '         Performance or Turbo mode: it sets the power the RTX card and the CPU may draw.'
 
 # ---------------------------------------------------------------------------------------------------------------
-# RAM
+# RAM, and the memory Windows can promise (commit)
 # ---------------------------------------------------------------------------------------------------------------
+# victory.exe's own check (play.rs, MEMORY_NEEDED_GB): RAM and page file together should reach 52 GB. The
+# project's test PC commits about 48 GB in all while the game runs; past Windows' limit allocations fail and
+# the game stops ("Failed to allocate", or it closes while loading a scene).
+$NeededCommitGB = 52
 $switches = [ordered]@{}
-$ramGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
-if ($ramGB -lt 24) {
-    Write-Line 'WARN' "$ramGB GB of RAM. The game and the layer commit about 32 GB, so Windows leans on the page file:"
-    Write-Host  '         play-rig.ps1''s check below says how big to make it. Close the browser and other programs first.'
+$cs = Get-CimInstance Win32_ComputerSystem
+$os = Get-CimInstance Win32_OperatingSystem
+$visibleGB = $cs.TotalPhysicalMemory / 1GB
+$installedGB = [double]((@(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue) | Measure-Object -Property Capacity -Sum).Sum) / 1GB
+$ramGB = [math]::Round($visibleGB)
+$small = $visibleGB -lt 24
+
+if ($small) {
+    Write-Line 'WARN' ("{0} GB of RAM: under the 32 GB the project asks for. It runs with the settings below and leans on the" -f $ramGB)
+    Write-Host  '         page file, so expect some stutter while Windows pages. Close the browser, Discord and other programs first.'
+} else {
+    Write-Line 'OK' "$ramGB GB of RAM"
+}
+
+# RAM the BIOS keeps for the integrated GPU is gone before Windows starts.
+if ($installedGB -gt 0 -and ($installedGB - $visibleGB) -ge 1.5) {
+    Write-Line 'WARN' ("{0:N0} GB installed, {1:N1} GB usable: {2:N1} GB is held back, most likely for the integrated GPU" -f $installedGB, $visibleGB, ($installedGB - $visibleGB))
+    Write-Host  "         ('UMA frame buffer size' or 'iGPU memory' in the BIOS). The RTX card draws the game, so if the BIOS"
+    Write-Host  '         offers it, set that to its smallest (512 MB or Auto): the memory comes back to Windows.'
+}
+
+# Commit: RAM plus page files, as Windows has them set.
+$limitGB = [double]$os.TotalVirtualMemorySize * 1KB / 1GB
+$pageFiles = @(Get-CimInstance Win32_PageFileSetting -ErrorAction SilentlyContinue)
+$systemSized = [bool]$cs.AutomaticManagedPagefile -or @($pageFiles | Where-Object { $_.MaximumSize -eq 0 }).Count -gt 0
+$fileMaxGB = [double]((@($pageFiles) | Measure-Object -Property MaximumSize -Sum).Sum) / 1024
+# A system-managed page file can grow to about three times the RAM (4 GB at least).
+$reachGB = if ($systemSized) { [math]::Max($limitGB, $visibleGB + [math]::Max(3 * $visibleGB, 4)) } else { $visibleGB + $fileMaxGB }
+$commitShort = $false
+if ($reachGB -ge $NeededCommitGB) {
+    if ($systemSized) {
+        Write-Line 'OK' ("Page file system managed: Windows can grow it to about {0:N0} GB of commit; the game wants {1} GB" -f $reachGB, $NeededCommitGB)
+        if ($small) {
+            Write-Line 'INFO' 'A system-managed page file grows while the game loads. If loads still fail, Set-PageFile.cmd sets a'
+            Write-Host  '         fixed one that never has to grow.'
+        }
+    } else {
+        Write-Line 'OK' ("RAM and page file reach {0:N0} GB of commit; the game wants {1} GB" -f $reachGB, $NeededCommitGB)
+    }
+} else {
+    $what = if ($pageFiles.Count) { 'a page file of {0:N0} GB at most' -f $fileMaxGB } else { 'no page file' }
+    Write-Line 'FIX' ("RAM and page file reach {0:N0} GB of commit ({1:N0} GB of RAM, {2}); the game wants {3} GB." -f $reachGB, $visibleGB, $what, $NeededCommitGB)
+    Write-Host  '         Run Set-PageFile.cmd once (it asks for administrator rights and sets a fixed page file big enough),'
+    Write-Host  '         then restart Windows.'
+    $commitShort = $true
+}
+
+# Memory compression keeps more of the game in RAM instead of the page file. On by default in Windows.
+if ($small) {
+    try {
+        $mm = Get-MMAgent -ErrorAction Stop
+        if ($mm.MemoryCompression) { Write-Line 'OK' 'Windows memory compression is on' }
+        else { Write-Line 'FIX' 'Windows memory compression is off: Set-PageFile.cmd turns it back on (Windows has it on by default).' }
+    } catch { }
+}
+
+if ($small) {
     $switches['VICTORY_PIPELINE_WORKERS'] = '2'
-    Write-Line 'OK' 'VICTORY_PIPELINE_WORKERS=2 : fewer pipelines built at once, so less memory in use at once'
+    Write-Line 'OK' 'VICTORY_PIPELINE_WORKERS=2 : the game builds 2 pipelines at a time (the layer''s own choice: up to 8)'
+    $preloadDefault = [math]::Max(1, [math]::Floor([Environment]::ProcessorCount * 2 / 3))
+    $preloadJobs = [math]::Min(3, $preloadDefault)
+    $switches['VICTORY_PRELOAD_JOBS'] = [string]$preloadJobs
+    Write-Line 'OK' ("VICTORY_PRELOAD_JOBS={0} : the shader preload runs {0} compiler processes at once, not {1}; slower, but each can take gigabytes" -f $preloadJobs, $preloadDefault)
+    Write-Line 'INFO' 'The layer''s own caches already shrink by themselves under 24 GB of RAM (issue #1520).'
     foreach ($pair in $Set) {
         if ($pair -match 'VICTORY_RESIDENCY_PRIORITY\s*=\s*1') {
             Write-Line 'WARN' 'VICTORY_RESIDENCY_PRIORITY=1 given: on an RTX 4060 Laptop with 16 GB of RAM it ended in a lost device.'
         }
     }
-} else {
-    Write-Line 'OK' "$ramGB GB of RAM"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -270,6 +337,17 @@ if (Test-Path -LiteralPath $menuFile) {
     if ($null -ne $savedFg -and $savedFg -ne '') {
         $fgText = if ($savedFg -eq '0') { 'off' } else { "${savedFg}x" }
         Write-Line 'INFO' "The F1 menu saved frame generation $fgText, which wins over the launcher's choice."
+    }
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Not enough commit: stop here unless told otherwise
+# ---------------------------------------------------------------------------------------------------------------
+if ($commitShort -and -not $Check) {
+    Write-Host ''
+    if (-not (Read-YesNo 'Windows cannot give the game the memory it needs, so it is likely to close while loading. Start anyway?' $false)) {
+        Write-Host 'Not started. Run Set-PageFile.cmd, restart Windows, then Play-Laptop.cmd again.'
+        exit 3
     }
 }
 

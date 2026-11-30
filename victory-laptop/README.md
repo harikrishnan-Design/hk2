@@ -13,14 +13,20 @@ You still need your own dump of the title's Xbox Series build v1.0.2.1. Nothing 
 **With a checkout of VIctory-NVIDIA** (Code > Download ZIP, or `git clone`), and a `victory.exe`
 from its releases beside `game_scarlett_master.exe` (or one you built):
 
-1. Copy `Play-Laptop.cmd` into the VIctory-NVIDIA folder.
-2. Copy `scripts\play-laptop.ps1` into its `scripts` folder, beside `play-rig.ps1`.
-3. Double click `Play-Laptop.cmd`. The first time, it asks for the path to `game_scarlett_master.exe`.
+1. Copy `Play-Laptop.cmd` and `Set-PageFile.cmd` into the VIctory-NVIDIA folder.
+2. Copy `scripts\play-laptop.ps1` and `scripts\set-pagefile.ps1` into its `scripts` folder, beside
+   `play-rig.ps1`.
+3. On 16 GB of RAM, run `Set-PageFile.cmd` once and restart Windows. See
+   [16 GB of RAM](#16-gb-of-ram) below.
+4. Double click `Play-Laptop.cmd`. The first time, it asks for the path to `game_scarlett_master.exe`.
    It also offers NVIDIA's DLSS download and a shader preload: say yes to both.
 
-**With only the release's `victory.exe`** (no checkout): put `Play-Laptop-Simple.cmd` beside
-`victory.exe` and `game_scarlett_master.exe` and double click it. It sets the same switches but
-runs none of the checks.
+**With only the release's `victory.exe`** (no checkout):
+
+1. Put `Play-Laptop-Simple.cmd` beside `victory.exe` and `game_scarlett_master.exe`.
+2. Put `Set-PageFile.cmd` and its `scripts\set-pagefile.ps1` anywhere, keeping the `scripts` folder
+   beside the .cmd. Run it once, then restart Windows.
+3. Double click `Play-Laptop-Simple.cmd`. It sets the same switches but runs none of the checks.
 
 ## What it sets, and why
 
@@ -30,7 +36,8 @@ runs none of the checks.
 | DLSS Quality | On Series S, Quality is the 720p scene. `-Dlss balanced` gives 626p and `-Dlss performance` gives 540p. |
 | DLSS frame generation 2x | The RTX 4060 Laptop supports it. The layer renders well under 60 fps, so this is where smoothness comes from. `-NoFrameGen` turns it off if the input lag bothers you. |
 | `VICTORY_ADAPTER=4060` | Pins the game to the RTX card. The layer skips an integrated GPU only when it reports under 2 GB of its own memory, and the Radeon graphics in many AMD laptop CPUs report 2 GB or more, which would put the game on the wrong GPU. |
-| `VICTORY_PIPELINE_WORKERS=2` (under 24 GB of RAM) | Builds fewer shader pipelines at once, so less memory is in use at once. Most RTX 4060 laptops ship with 16 GB. |
+| `VICTORY_PIPELINE_WORKERS=2` (under 24 GB of RAM) | The game builds 2 pipelines at a time instead of up to 8, so less memory is in use at once. |
+| `VICTORY_PRELOAD_JOBS=3` (under 24 GB of RAM) | The shader preload runs 3 compiler processes at once instead of two thirds of the CPU's threads (about 10 on a 16-thread laptop CPU). Each can take gigabytes. |
 | `VICTORY_RESIDENCY_PRIORITY` left off | On an RTX 4060 Laptop with 16 GB of RAM, a tester lost the graphics device with it on (`host.rs`). |
 
 It also checks, and tells you what to change:
@@ -53,18 +60,48 @@ It also checks, and tells you what to change:
 - hardware-accelerated GPU scheduling, which frame generation needs;
 - `victory.exe` processes left running from an earlier start.
 
-## One-time Windows set-up for a 16 GB laptop
+## 16 GB of RAM
 
-The game and the layer commit about 32 GB of memory. On 16 GB of RAM, Windows needs a page file
-big enough that its commit limit reaches about RAM + 32 GB:
+The project asks for 32 GB, but it runs on 16 GB with the steps below. What 16 GB is short of is
+mostly *commit*: the memory Windows promises programs, which is RAM plus the page file. `victory.exe`
+wants RAM and page file together to reach **52 GB**, because the project's test PC commits about
+48 GB in all while the game runs. Past Windows' limit, allocations fail and the game closes, usually
+while loading a scene.
 
-1. Run `sysdm.cpl`, then go to Advanced > Performance > Settings > Advanced > Virtual memory > Change.
-2. Turn off "Automatically manage", select the SSD, choose "Custom size" and set at least 32768 MB.
-3. Restart Windows.
+**Once:**
 
-`Play-Laptop.cmd -Check` prints the exact number for your laptop.
+1. **Page file.** Run `Set-PageFile.cmd` and restart Windows. It shows what's set now and asks
+   before changing anything, then asks for administrator rights. It sets a fixed page file on the
+   Windows drive so that RAM + page file reach about 56 GB: about 40 GB of page file on 16 GB of RAM.
+   The file's minimum and maximum sizes are the same, so it never has to grow during a load. The
+   drive needs that much free space plus 10 GB; it stops if there isn't room.
+   - `Set-PageFile.cmd -Check` only shows the current settings.
+   - `Set-PageFile.cmd -Undo` goes back to Windows managing the page file.
+   - By hand: `sysdm.cpl` > Advanced > Performance > Settings > Advanced > Virtual memory > Change.
+     Untick "Automatically manage", pick the drive, and set Custom size to 40960 and 40960.
+2. **Memory compression** should be on (it's the Windows default). `Set-PageFile.cmd` turns it back
+   on if it's off. It keeps more of the game in RAM instead of the page file.
+3. **RAM held back for the integrated GPU.** Many AMD laptops reserve 2-4 GB of RAM for the
+   integrated graphics ("UMA frame buffer size" in the BIOS), leaving 12-14 GB for Windows.
+   `Play-Laptop.cmd` says so if it sees this. The RTX card draws the game, so set it to the
+   smallest size (512 MB or Auto) if your BIOS offers the option.
 
-Expect some stutter from paging on 16 GB. 32 GB of RAM is what the project asks for.
+**Every time:** close the browser, Discord, launchers and anything else you don't need. On 16 GB,
+every gigabyte they hold is one the game takes from the page file instead.
+
+**What the launcher does on 16 GB:**
+
+- It sets the two switches in the table above. Both trade time for memory, so the first preload is
+  slower.
+- If RAM and page file can't reach 52 GB, it doesn't start the game (unless you say so) and tells
+  you to run `Set-PageFile.cmd`.
+- The layer already keeps its own caches small on PCs with under 24 GB of RAM, by itself. This
+  came from a crash report on a 16 GB PC (issue #1520), so there's nothing to set for those.
+
+**What to expect:** on a 32 GB PC the game fills nearly all of the RAM. The project's notes say
+about 3 GB stays free while it runs. So on 16 GB a large part of it sits in the page file. Expect
+more stutter than on 32 GB, mostly while it streams new areas and in the first minutes. An NVMe SSD
+helps a lot. 32 GB of RAM is still the real fix.
 
 ## What to expect
 
@@ -93,13 +130,21 @@ After a run, `scripts\play-rig.ps1 -Summary` reads its log: fps, stalls, memory 
 
 - **Black areas or missing textures:** press F3 and watch the VRAM line. Try `-Dlss performance`,
   and check that F1 didn't save SERIES X.
-- **Closes while loading a scene:** commit memory ran out. Fix the page file (above) and close other
-  programs. See the project's `docs\windows-memory.md`.
+- **Closes while loading a scene:** commit memory ran out. Run `Set-PageFile.cmd -Check` and check
+  that RAM + page file reach 52 GB, then close other programs. Event Viewer > Windows Logs > System
+  shows a "Resource-Exhaustion-Detector" event 2004 at that time if this was the cause. See the
+  project's `docs\windows-memory.md`.
+- **The first shader preload closes or freezes the PC:** lower the preload processes further with
+  `-Set VICTORY_PRELOAD_JOBS=2` (or `=1`). What is done is kept, so the next try goes on from there.
 - **Runs on the integrated GPU:** the log's `host device on the card` line names the adapter. Set
   `VICTORY_ADAPTER` to a part of the RTX card's name.
 
 ## Status
 
-Written from the project's source and its testers' notes on RTX 4060 Laptop and other 8 GB cards.
-It hasn't been run on Windows here: no Windows machine, GPU or game was available, and the
-PowerShell couldn't be parsed by a PowerShell interpreter.
+Written from the project's source and its testers' notes on the RTX 4060 Laptop, other 8 GB cards
+and 16 GB PCs. None of it has been run on Windows here: no Windows machine, GPU or game was
+available, and the PowerShell couldn't be checked by a PowerShell interpreter. Run
+`Set-PageFile.cmd -Check` and `Play-Laptop.cmd -Check` first; both only read.
+
+`VICTORY_PRELOAD_JOBS=3` is an estimate, not a measurement: the project doesn't record how much
+memory one preload process takes.
