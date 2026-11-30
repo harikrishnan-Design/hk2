@@ -28,6 +28,20 @@ from its releases beside `game_scarlett_master.exe` (or one you built):
    beside the .cmd. Run it once, then restart Windows.
 3. Double click `Play-Laptop-Simple.cmd`. It sets the same switches but runs none of the checks.
 
+## Tuning it to your laptop
+
+`Laptop-Report.cmd` (with `scripts\laptop-report.ps1`) only reads. It collects:
+
+- the laptop model, CPU, RAM modules and free slots;
+- the GPUs and screens, and the RTX card's power limit;
+- Windows' commit and page file, and the programs using the most memory now;
+- power mode and disks;
+- VIctory's saved settings, the end of its crash log and the key lines of its newest log.
+
+It saves all that to the Desktop as `victory-laptop-report.txt` and puts it on the clipboard. Your
+user name and PC name are replaced by `<user>` and `<pc>`. Read it, then paste it into the chat to
+get the settings tuned to that laptop. It's most useful after one run of the game.
+
 ## What it sets, and why
 
 | Setting | Why |
