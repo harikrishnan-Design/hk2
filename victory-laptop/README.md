@@ -42,6 +42,42 @@ It saves all that to the Desktop as `victory-laptop-report.txt` and puts it on t
 user name and PC name are replaced by `<user>` and `<pc>`. Read it, then paste it into the chat to
 get the settings tuned to that laptop. It's most useful after one run of the game.
 
+## Your laptop: ASUS ROG Strix G16 (G614JV)
+
+i7-13650HX (6 performance + 8 efficiency cores, 20 threads), RTX 4060 Laptop GPU at 140 W (the
+highest power limit this chip comes with), 16 GB DDR5 as 2 x 8 GB, a 1 TB NVMe SSD, Windows 11.
+Its report showed:
+
+| | Now | Do |
+|---|---|---|
+| Page file | Managed by Windows; commit limit 31 GB | Run `Set-PageFile.cmd` and restart. It sets 41,984 MB on C: (138 GB free), for about 56 GB in all. |
+| GPU scheduling | Not set in the registry | Settings > System > Display > Graphics > advanced/default graphics settings. Switch "Hardware-accelerated GPU scheduling" on (off and on again if it already shows On), then restart. |
+| Memory compression | Unknown: Windows only shows it to an administrator | `Set-PageFile.cmd` shows it and turns it on if it's off. |
+| Power | Charger in, Windows set to Best performance | Also Armoury Crate > Operating Mode > **Turbo** while playing. |
+| Screens | 1920x1080 60 Hz on the RTX card; built-in 1920x1200 165 Hz on Intel UHD | See below. |
+| Memory in use before the game | About 10 GB of commit with nothing of VIctory running | Close what you can before playing: browser, Discord, launchers. |
+
+**Which screen:** the Series S picture is 1920x1080.
+
+- **The 1080p monitor** is on the RTX card already, and the picture fits it pixel for pixel. Make
+  it the main display (Settings > System > Display) so the game opens there. 60 Hz is enough here:
+  the layer renders well under 30 fps and frame generation doubles that.
+- **The built-in screen** is 16:10, so the 16:9 picture doesn't fill it exactly. It's wired to
+  Intel UHD unless Armoury Crate > GPU Mode is **Ultimate** (the MUX switch; it asks to restart).
+  **Standard** works too, a little slower. **Never Eco**: it switches the RTX card off.
+
+**What `Play-Laptop.cmd` picks on it:**
+
+- Series S with DLSS Quality: a 720p scene upscaled to 1920x1080.
+- DLSS frame generation 2x.
+- `VICTORY_ADAPTER=4060`.
+- `VICTORY_PIPELINE_WORKERS=2` (the layer's own choice here would be 8).
+- `VICTORY_PRELOAD_JOBS=3`. The default would be 13 compiler processes at once, which is far too many for 16 GB.
+
+**More RAM:** both slots hold 8 GB modules, so 32 GB means replacing them with two 16 GB DDR5
+SO-DIMMs. The i7-13650HX runs memory at 4800 MT/s at most, which is why your 5600-rated modules
+show 4800; 5600-rated replacements will run at 4800 too.
+
 ## What it sets, and why
 
 | Setting | Why |

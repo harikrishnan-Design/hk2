@@ -10,8 +10,9 @@
 #   - Series S profile (a 1280x720 scene, upscaled by DLSS). Series X at 1440p needs about 8 GB of VRAM by
 #     itself; the Series S render targets peak near 0.4 GB (measured on an RTX 4060 Laptop, resource.rs).
 #   - DLSS Quality (the 720p scene) by default; -Dlss balanced (626p) or performance (540p) for less GPU work.
-#   - DLSS frame generation 2x, which play-rig.ps1 picks on an RTX 40 card with GPU scheduling on.
-#     -NoFrameGen turns it off.
+#   - DLSS frame generation 2x on an RTX 40 card, asked for explicitly: play-rig.ps1 would leave it out where
+#     the GPU-scheduling registry value is missing, while the layer asks the driver itself and says at the
+#     start if scheduling is off. -NoFrameGen turns it off.
 #   - VICTORY_ADAPTER set to the RTX card's model number. The layer's own pick skips an integrated GPU only
 #     when it reports less than 2 GB of its own memory, and the Radeon graphics in many AMD laptop CPUs
 #     report 2 GB or more with the screen attached: the game would then start on the integrated GPU.
@@ -139,18 +140,33 @@ foreach ($i in $integrated) {
     Write-Line 'INFO' ("Integrated GPU: {0}{1}" -f $i.Name, $amd)
 }
 
-# Which GPU the screen is wired to.
-$onCard = $nvidiaController -and $nvidiaController.CurrentVerticalResolution
-$shown = $controllers | Where-Object { $_.CurrentVerticalResolution } | Sort-Object CurrentVerticalResolution -Descending | Select-Object -First 1
-if ($shown) {
-    Write-Line 'INFO' ("Screen: {0}x{1} at {2} Hz" -f $shown.CurrentHorizontalResolution, $shown.CurrentVerticalResolution, $shown.CurrentRefreshRate)
+# Which GPU each screen is wired to. The Series S picture is 1920x1080 (run.rs: "a 1920x1080 output").
+$maker = "$((Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).Manufacturer)"
+$asus = $maker -match 'ASUS'
+$screens = @($controllers | Where-Object { $_.CurrentVerticalResolution })
+foreach ($v in $screens) {
+    $w = [int]$v.CurrentHorizontalResolution; $h = [int]$v.CurrentVerticalResolution
+    $how = if ($v.Name -match 'NVIDIA') { 'on the RTX card (no copy)' } else { "on $($v.Name) (hybrid: each frame copied to it)" }
+    $fit = ''
+    if ($w -eq 1920 -and $h -eq 1080) { $fit = '; the Series S picture''s own size' }
+    elseif ($w * 9 -ne $h * 16) { $fit = '; not 16:9, so the 1920x1080 picture does not fill it exactly' }
+    Write-Line 'INFO' ("Screen {0}x{1} at {2} Hz, {3}{4}" -f $w, $h, $v.CurrentRefreshRate, $how, $fit)
 }
-if ($onCard) {
-    Write-Line 'OK' 'The screen is driven by the RTX card (dGPU / MUX mode, or a monitor on a port wired to it): the best case'
-} elseif ($integrated.Count) {
-    Write-Line 'INFO' 'Hybrid (Optimus) mode: each frame is copied to the integrated GPU, which drives the screen. That works,'
-    Write-Host  "         frame generation included. If the laptop has a MUX switch (a dGPU / Discrete / Ultimate GPU mode in"
-    Write-Host  "         the maker's app), that mode skips the copy for a little speed and less lag; it takes a restart."
+$onCard = @($screens | Where-Object { $_.Name -match 'NVIDIA' }).Count -gt 0
+$onIntegrated = @($screens | Where-Object { $_.Name -notmatch 'NVIDIA' }).Count -gt 0
+if ($onIntegrated) {
+    if ($asus) {
+        Write-Line 'INFO' 'ASUS: Armoury Crate > GPU Mode > Ultimate puts the built-in screen on the RTX card (the MUX switch;'
+        Write-Host  '         it asks to restart). Standard (hybrid) works too, a little slower. Never Eco: it switches the RTX card off.'
+    } else {
+        Write-Line 'INFO' 'Hybrid (Optimus): frames for that screen are copied to the integrated GPU. That works, frame generation'
+        Write-Host  "         included. A MUX switch (a dGPU / Discrete / Ultimate GPU mode in the maker's app) skips the copy; it"
+        Write-Host  '         takes a restart.'
+    }
+}
+if ($onCard -and $onIntegrated) {
+    Write-Line 'INFO' 'Two screens: the game opens on the main display. To choose: Settings > System > Display, pick the screen,'
+    Write-Host  '         "Make this my main display". A screen on the RTX card avoids the copy.'
 }
 
 # Windows' graphics preference for victory.exe (found as play-rig.ps1 finds it).
@@ -218,8 +234,36 @@ if ($overlay -eq 'ded574b5-45a0-4f42-8737-46345c09c238') {
 } else {
     Write-Line 'INFO' 'Windows power mode is not Best performance (Settings > System > Power & battery > Power mode).'
 }
-Write-Line 'INFO' "Put the laptop maker's own app (Armoury Crate, Legion Space / Vantage, OMEN Gaming Hub, MSI Center ...) in its"
-Write-Host  '         Performance or Turbo mode: it sets the power the RTX card and the CPU may draw.'
+if ($asus) {
+    Write-Line 'INFO' 'ASUS: Armoury Crate > Operating Mode > Turbo (on the charger), or Performance: it sets the power the RTX'
+    Write-Host  '         card and the CPU may draw.'
+} else {
+    Write-Line 'INFO' "Put the laptop maker's own app (Armoury Crate, Legion Space / Vantage, OMEN Gaming Hub, MSI Center ...) in its"
+    Write-Host  '         Performance or Turbo mode: it sets the power the RTX card and the CPU may draw.'
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# GPU scheduling, which DLSS frame generation needs
+# ---------------------------------------------------------------------------------------------------------------
+# play-rig.ps1 reads a missing HwSchMode as off and then leaves frame generation out. The layer asks the driver
+# itself (Streamline) and its start notice says "DLSS FRAME GEN: WINDOWS GPU SCHEDULING (HAGS) IS OFF" when it
+# is, so on an RTX 40 card frame generation is asked for explicitly here.
+$askFrameGen = (-not $NoFrameGen) -and $generation -ge 40
+if ($generation -ge 40) {
+    $hags = $null
+    try { $hags = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name HwSchMode -ErrorAction Stop).HwSchMode } catch { $hags = $null }
+    if ($hags -eq 2) {
+        Write-Line 'OK' 'Hardware-accelerated GPU scheduling is on (DLSS frame generation needs it)'
+    } elseif ($hags -eq 1) {
+        Write-Line 'FIX' 'Hardware-accelerated GPU scheduling is off, and DLSS frame generation needs it: Settings > System >'
+        Write-Host  '         Display > Graphics > (Advanced / Change default) graphics settings, turn it on, restart Windows.'
+    } else {
+        Write-Line 'WARN' 'Hardware-accelerated GPU scheduling is not set in the registry, and play-rig.ps1 reads that as off. Frame'
+        Write-Host  '         generation is asked for anyway; if scheduling really is off, the start notice says "HAGS IS OFF".'
+        Write-Host  '         To be sure: Settings > System > Display > Graphics > (Advanced / Change default) graphics settings,'
+        Write-Host  '         switch it on (if it already shows On, off and on again), then restart Windows.'
+    }
+}
 
 # ---------------------------------------------------------------------------------------------------------------
 # RAM, and the memory Windows can promise (commit)
@@ -239,6 +283,16 @@ $small = $visibleGB -lt 24
 if ($small) {
     Write-Line 'WARN' ("{0} GB of RAM: under the 32 GB the project asks for. It runs with the settings below and leans on the" -f $ramGB)
     Write-Host  '         page file, so expect some stutter while Windows pages. Close the browser, Discord and other programs first.'
+    # The upgrade path: a free slot, or modules to replace.
+    $modules = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction SilentlyContinue).Count
+    $slots = [int]((@(Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction SilentlyContinue) | Measure-Object -Property MemoryDevices -Sum).Sum)
+    if ($modules -gt 0 -and $slots -gt 0) {
+        if ($modules -ge $slots) {
+            Write-Line 'INFO' ("All {0} RAM slots are used ({0} x {1:N0} GB): 32 GB means {0} modules of {2:N0} GB in their place." -f $slots, ($installedGB / $modules), (32 / $slots))
+        } else {
+            Write-Line 'INFO' ("{0} of {1} RAM slots used: a module added in a free slot raises the RAM." -f $modules, $slots)
+        }
+    }
 } else {
     Write-Line 'OK' "$ramGB GB of RAM"
 }
@@ -358,6 +412,7 @@ $rigArgs = @{ SeriesS = $true; Dlss = $Dlss; Preload = $Preload }
 if ($Exe) { $rigArgs.Exe = $Exe }
 if ($Victory) { $rigArgs.Victory = $Victory }
 if ($NoFrameGen) { $rigArgs.NoFrameGen = $true }
+elseif ($askFrameGen) { $rigArgs.FrameGen = 2 }
 if ($Fps -gt 0) { $rigArgs.Fps = $Fps }
 if ($Check) { $rigArgs.Check = $true }
 if ($Watch) { $rigArgs.Watch = $true }
@@ -369,7 +424,7 @@ $setList += $Set
 if ($setList.Count) { $rigArgs.Set = [string[]]$setList }
 
 $shownArgs = @('-SeriesS', "-Dlss $Dlss")
-if ($NoFrameGen) { $shownArgs += '-NoFrameGen' }
+if ($NoFrameGen) { $shownArgs += '-NoFrameGen' } elseif ($askFrameGen) { $shownArgs += '-FrameGen 2' }
 if ($Fps -gt 0) { $shownArgs += "-Fps $Fps" }
 if ($setList.Count) { $shownArgs += ('-Set ' + ($setList -join ',')) }
 Write-Host ''
