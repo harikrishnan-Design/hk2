@@ -10,23 +10,42 @@ You still need your own dump of the title's Xbox Series build v1.0.2.1. Nothing 
 
 ## Install
 
-**With a checkout of VIctory-NVIDIA** (Code > Download ZIP, or `git clone`), and a `victory.exe`
-from its releases beside `game_scarlett_master.exe` (or one you built):
+### The easy way: one paste
 
-1. Copy `Play-Laptop.cmd` and `Set-PageFile.cmd` into the VIctory-NVIDIA folder.
-2. Copy `scripts\play-laptop.ps1` and `scripts\set-pagefile.ps1` into its `scripts` folder, beside
-   `play-rig.ps1`.
-3. On 16 GB of RAM, run `Set-PageFile.cmd` once and restart Windows. See
-   [16 GB of RAM](#16-gb-of-ram) below.
-4. Double click `Play-Laptop.cmd`. The first time, it asks for the path to `game_scarlett_master.exe`.
-   It also offers NVIDIA's DLSS download and a shader preload: say yes to both.
+1. Open **Windows PowerShell**: press Start, type `PowerShell` and open it.
+2. Paste this line and press Enter:
 
-**With only the release's `victory.exe`** (no checkout):
+   ```powershell
+   $f = "$env:TEMP\victory-laptop-install.ps1"; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/harikrishnan-Design/hk2/refs/heads/claude/practical-einstein-wqm0sg/victory-laptop/install.ps1' -OutFile $f; powershell -NoProfile -ExecutionPolicy Bypass -File $f
+   ```
 
-1. Put `Play-Laptop-Simple.cmd` beside `victory.exe` and `game_scarlett_master.exe`.
-2. Put `Set-PageFile.cmd` and its `scripts\set-pagefile.ps1` anywhere, keeping the `scripts` folder
-   beside the .cmd. Run it once, then restart Windows.
-3. Double click `Play-Laptop-Simple.cmd`. It sets the same switches but runs none of the checks.
+3. It downloads VIctory-NVIDIA's scripts (no game files) into `D:\VIctory-NVIDIA` and adds these
+   files where they belong. It also puts four shortcuts on the Desktop:
+   - **VIctory - Play**
+   - **VIctory - Set page file**
+   - **VIctory - Get victory.exe**
+   - **VIctory - Laptop report**
+4. At the end a file window opens. Go to your game folder, click `game_scarlett_master.exe`, then
+   **Open**. The newest `victory.exe` is downloaded next to it and checked against the fingerprint
+   (SHA-256) GitHub lists for it. Both paths are remembered, so nothing asks for them again.
+
+Running the same paste again later updates everything. When VIctory-NVIDIA has a new version,
+double-click **VIctory - Get victory.exe**: the old one is kept as `victory-old.exe`.
+
+`victory.exe` isn't signed, so Windows may say "unknown publisher" at the first start: click
+**More info**, then **Run anyway**. The fingerprint check shows it's the file on the project's
+release page. It doesn't prove the program is safe, and it wasn't checked against the source code.
+
+Keep the game folder outside `D:\VIctory-NVIDIA`: the project's tools refuse game files inside their own folder.
+
+### By hand
+
+Copy the `.cmd` files into a VIctory-NVIDIA checkout and `scripts\*.ps1` into its `scripts` folder,
+beside `play-rig.ps1`. Then put the release's `victory.exe` next to `game_scarlett_master.exe`, by
+hand or with `Get-Victory.cmd`.
+
+**With only `victory.exe`** (no checkout): put `Play-Laptop-Simple.cmd` next to `victory.exe` and
+`game_scarlett_master.exe`. It sets the same switches but runs none of the checks.
 
 ## Tuning it to your laptop
 

@@ -2,9 +2,10 @@
 # Sets up VIctory-NVIDIA with the laptop launcher in one go:
 #   1. downloads VIctory-NVIDIA's scripts and source from its GitHub (it holds no game files);
 #   2. adds the laptop files from github.com/harikrishnan-Design/hk2 in the right places;
-#   3. puts three shortcuts on the Desktop: Play, Set page file, Laptop report;
-#   4. opens the page victory.exe is downloaded from. It does not download victory.exe, the game or anything
-#      of the game: you put victory.exe in your own game folder yourself.
+#   3. puts four shortcuts on the Desktop: Play, Set page file, Get victory.exe, Laptop report;
+#   4. runs scripts\get-victory.ps1: you pick your game's game_scarlett_master.exe in a window, and the newest
+#      victory.exe from the project's release page is downloaded next to it and checked against the SHA-256
+#      GitHub lists for it. Nothing of the game is downloaded.
 # Run again later to update: the files are copied over the old ones; settings, saves and caches live in
 # %LOCALAPPDATA%\victory and are not touched.
 param(
@@ -16,7 +17,6 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $victoryZip = 'https://codeload.github.com/trustno1-coder/VIctory-NVIDIA/zip/refs/heads/main'
 $laptopZip = 'https://codeload.github.com/harikrishnan-Design/hk2/zip/refs/heads/claude/practical-einstein-wqm0sg'
-$releasePage = 'https://github.com/trustno1-coder/VIctory-NVIDIA/releases/latest'
 
 function Copy-Tree([string]$from, [string]$into) {
     # robocopy merges into what is there and keeps files it does not bring; 0 to 7 is success.
@@ -62,7 +62,7 @@ try {
     Write-Host '  3/4  Shortcuts on the Desktop'
     $desktop = [Environment]::GetFolderPath('Desktop')
     $shell = New-Object -ComObject WScript.Shell
-    foreach ($s in @(@('VIctory - Play', 'Play-Laptop.cmd'), @('VIctory - Set page file', 'Set-PageFile.cmd'), @('VIctory - Laptop report', 'Laptop-Report.cmd'))) {
+    foreach ($s in @(@('VIctory - Play', 'Play-Laptop.cmd'), @('VIctory - Set page file', 'Set-PageFile.cmd'), @('VIctory - Get victory.exe', 'Get-Victory.cmd'), @('VIctory - Laptop report', 'Laptop-Report.cmd'))) {
         $link = $shell.CreateShortcut((Join-Path $desktop ($s[0] + '.lnk')))
         $link.TargetPath = Join-Path $To $s[1]
         $link.WorkingDirectory = $To
@@ -77,17 +77,18 @@ try {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host '  4/4  victory.exe: opening its download page in the browser'
-Start-Process $releasePage
+Write-Host '  4/4  victory.exe, next to your game'
+& (Join-Path $To 'scripts\get-victory.ps1')
+$gotExe = ($LASTEXITCODE -eq 0)
 Write-Host ''
-Write-Host "Done. VIctory-NVIDIA is in $To, with three shortcuts on the Desktop:"
-Write-Host '  VIctory - Play             starts the game (checks the laptop first)'
-Write-Host '  VIctory - Set page file    once, then restart Windows'
-Write-Host '  VIctory - Laptop report    a report to paste into the chat'
+Write-Host "Done. VIctory-NVIDIA is in $To, with four shortcuts on the Desktop:"
+Write-Host '  VIctory - Play               starts the game (checks the laptop first)'
+Write-Host '  VIctory - Set page file      once, then restart Windows'
+Write-Host '  VIctory - Get victory.exe    again whenever VIctory-NVIDIA has a new version'
+Write-Host '  VIctory - Laptop report      a report to paste into the chat'
+if (-not $gotExe) {
+    Write-Host ''
+    Write-Host 'victory.exe is not in place yet: double-click "VIctory - Get victory.exe" on the Desktop to try again.'
+}
 Write-Host ''
-Write-Host 'Still to do by hand:'
-Write-Host '  - On the page that opened, under Assets, download victory.exe. Put it in YOUR game folder, next to'
-Write-Host "    game_scarlett_master.exe (not in $To)."
-Write-Host "  - The step-by-step list is in $To\LAPTOP-README.md"
-Write-Host ''
-Start-Process explorer.exe $To
+Write-Host "The next steps are in $To\LAPTOP-README.md"
