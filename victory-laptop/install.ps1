@@ -56,6 +56,7 @@ try {
     Get-ChildItem -LiteralPath $lap -Filter '*.cmd' | Copy-Item -Destination $To -Force
     Get-ChildItem -LiteralPath (Join-Path $lap 'scripts') -Filter '*.ps1' | Copy-Item -Destination (Join-Path $To 'scripts') -Force
     Copy-Item -LiteralPath (Join-Path $lap 'README.md') -Destination (Join-Path $To 'LAPTOP-README.md') -Force
+    if (Test-Path -LiteralPath (Join-Path $lap 'HANDOFF.md')) { Copy-Item -LiteralPath (Join-Path $lap 'HANDOFF.md') -Destination (Join-Path $To 'LAPTOP-HANDOFF.md') -Force }
     # Downloaded files carry Windows' "from the internet" mark; these are run on purpose.
     Get-ChildItem -LiteralPath $To -Recurse -Include '*.cmd', '*.ps1' | Unblock-File
 
