@@ -220,6 +220,12 @@ details.how p{font-size:15px;margin-top:4px}
 .pil:first-child{border-top:0}
 .pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 .pbar i{display:block;height:100%;background:var(--good)}
+.vlad{list-style:none;margin:10px 0 12px;padding:0}
+.vlad li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.vlad li small{display:block;color:var(--mute);font-size:13px}
+.vlad li.done{color:var(--mute)}.vlad li.on b{color:var(--gold)}.vlad li.lock{color:var(--mute)}
+.vlad li>span:last-child{white-space:nowrap;font-size:13px;color:var(--mute)}
+.vfoot{padding:10px 0 8px;border-top:1px solid var(--line)}
 .wall{display:grid;grid-template-rows:repeat(7,14px);grid-auto-flow:column;grid-auto-columns:14px;gap:3px;overflow-x:auto;padding:2px}
 .wall i{width:14px;height:14px;border-radius:3px;background:var(--sunk);display:block}
 .wall i.l1{background:color-mix(in srgb,var(--good) 30%,var(--sunk))}
@@ -353,6 +359,7 @@ body.resting .toast{bottom:calc(var(--tabh) + env(safe-area-inset-bottom,0px) + 
   <div class="card" id="p-boss"></div>
   <div class="card"><h2>Where you started, where you are</h2><div class="scroll"><table class="mt" id="p-then"></table></div></div>
   <div class="card"><h2>Your four pillars</h2><p class="hint">Share of each pillar's tasks you did in the last 7 days.</p><div id="p-pillars"></div></div>
+  <div class="card" id="p-voice"></div>
   <div class="card"><div class="row between"><h2>Every day you showed up</h2><span class="sub" id="p-wallsub"></span></div><div class="wall" id="p-wall"></div>
     <div class="legend"><span>Bricks:</span><i style="background:var(--sunk)"></i>0<i style="background:color-mix(in srgb,var(--good) 30%,var(--sunk))"></i>1–3<i style="background:color-mix(in srgb,var(--good) 55%,var(--sunk))"></i>4–7<i style="background:color-mix(in srgb,var(--good) 80%,var(--sunk))"></i>8–12<i style="background:var(--good)"></i>13+<i style="box-shadow:inset 0 0 0 2px var(--red)"></i>shield</div></div>
   <div class="card"><h2>Month by month</h2><div class="scroll"><table class="mt" id="p-months"></table></div></div>
@@ -684,6 +691,55 @@ const floorDef=i=>i<FLOORS.length?FLOORS[i]:{n:'Sky floor '+(i-FLOORS.length+2),
 const RIT=[['am','Morning'],['gym','Workout'],['day','During the day'],['pm','Night'],['wk','This week']];
 const BOSSES=['The Snooze Button','Sugar Craving','The Swiggy Demon','Couch Gravity','The 1 AM Scroll','The Excuse Maker','Weekend Slump','Mirror Doubt','The Plateau','The Old You'];
 let wset=new Set();
+
+/* ---------- the Voice: a separate, slower ladder for confidence, meetings and English ----------
+   Weekdays only. Never part of the tower star, so it can't cost a floor. One new habit per step. */
+const WD=[1,2,3,4,5],FRI=[5];
+Object.assign(TK,{
+  vhi:{t:'Say hello first',h:'One person at work, by name, before they greet you',p:'V',r:'v',kind:'tog',days:WD},
+  vnote:{t:'60-second voice note',h:'On the commute. Talk about your day, listen back once',p:'V',r:'v',kind:'tog',days:WD},
+  vq:{t:'Ask one question at work',h:'In a meeting or at someone’s desk',p:'V',r:'v',kind:'tog',days:WD},
+  veng:{t:'English 10 minutes',h:'Shadow a clear speaker, or a 60-second voice note',p:'V',r:'v',kind:'tog',days:WD},
+  v5:{t:'Speak in the first 5 minutes',h:'Of a meeting, or the morning catch-up',p:'V',r:'v',kind:'tog',days:WD},
+  vtalk:{t:'Start one conversation',h:'With someone you don’t usually talk to',p:'V',r:'v',kind:'tog',days:WD},
+  vno:{t:'This week: one clean no',h:'Or “let me come back to you by 5”. Never “I’ll try”',p:'V',r:'v',kind:'tog',days:FRI},
+  vsum:{t:'This week: summarise a meeting',h:'“So: I send X by Thursday, you confirm Y”',p:'V',r:'v',kind:'tog',days:FRI},
+  vupd:{t:'This week: 2-minute update to your lead',h:'What happened → so what → now what',p:'V',r:'v',kind:'tog',days:FRI},
+  vview:{t:'This week: give a different view',h:'Point → reason → example → point',p:'V',r:'v',kind:'tog',days:FRI},
+  vsen:{t:'This week: talk to a senior',h:'Outside your team, or show them one of your tools',p:'V',r:'v',kind:'tog',days:FRI}});
+const VOICE=[
+  {n:'First word',need:5,add:['vhi']},
+  {n:'Your own voice',need:5,add:['vnote']},
+  {n:'One question',need:6,add:['vq']},
+  {n:'Clean no',need:6,add:['vno']},
+  {n:'English habit',need:8,add:['veng'],rm:['vnote']},
+  {n:'First five minutes',need:8,add:['v5'],rm:['vq']},
+  {n:'New faces',need:8,add:['vtalk'],rm:['vhi']},
+  {n:'The summary',need:10,add:['vsum'],rm:['vno']},
+  {n:'The update',need:10,add:['vupd'],rm:['vsum']},
+  {n:'A different view',need:10,add:['vview'],rm:['vupd']},
+  {n:'Dark Horse',need:10,add:['vsen'],rm:['vview']}];
+const VWEEK=['vno','vsum','vupd','vview','vsen'];
+const vdef=i=>i<VOICE.length?VOICE[i]:{n:'Dark Horse voice',need:10,add:[]};
+const vmeta=()=>docs.get('v-meta')||{};
+function vplanFor(i,d){const s=[],n=Math.min(i,VOICE.length-1);for(let j=0;j<=n;j++){const F=VOICE[j];(F.rm||[]).forEach(k=>{const x=s.indexOf(k);if(x>=0)s.splice(x,1)});(F.add||[]).forEach(k=>{if(!s.includes(k))s.push(k)})}
+  let r=s;if(i>=VOICE.length){r=s.filter(k=>!VWEEK.includes(k));r.push(VWEEK[Math.max(0,Math.floor(diff('2026-01-05',monday(d))/7))%VWEEK.length])}
+  const w=dow(d);return r.filter(k=>!TK[k].days||TK[k].days.includes(w))}
+function vengine(){
+  const t=today(),M=vmeta();if(!M.start||!/^\d{4}-\d\d-\d\d$/.test(M.start))return null;
+  const per={},ups=[];let st=0,cnt=0,st0=0,cnt0=0,vdays=0;
+  for(let d=M.start;d<=t;d=add(d,1)){
+    if(d===t){st0=st;cnt0=cnt}
+    const D=dayFor(d),plan=vplanFor(st,d),done=plan.filter(k=>isDone(k,D,d)),solid=plan.length>0&&done.length===plan.length;
+    per[d]={plan,done,solid};
+    if(solid){vdays++;cnt++;if(cnt>=vdef(st).need){st++;cnt=0;ups.push({d,to:st})}}
+  }
+  if(!per[t])per[t]={plan:[],done:[],solid:false};
+  return{t,start:M.start,paused:!!M.paused,st,cnt,st0,cnt0,vdays,per,ups};
+}
+function vNew(V){const t=V.t;if(V.st0===0)return diff(V.start,t)<=3?VOICE[0].add:[];
+  const u=V.ups[V.st0-1];return u&&diff(u.d,t)<=3?(vdef(V.st0).add||[]):[]}
+const vnames=ks=>ks.map(k=>TK[k].t).join(', ');
 function planFor(fl,d){const s=[],n=Math.min(fl,FLOORS.length-1);for(let i=0;i<=n;i++){const F=FLOORS[i];(F.rm||[]).forEach(k=>{const j=s.indexOf(k);if(j>=0)s.splice(j,1)});(F.add||[]).forEach(k=>{if(!s.includes(k))s.push(k)})}
   const w=dow(d);return s.filter(k=>!TK[k].days||TK[k].days.includes(w))}
 function planAll(fl){const s=[],n=Math.min(fl,FLOORS.length-1);for(let i=0;i<=n;i++){const F=FLOORS[i];(F.rm||[]).forEach(k=>{const j=s.indexOf(k);if(j>=0)s.splice(j,1)});(F.add||[]).forEach(k=>{if(!s.includes(k))s.push(k)})}return s}
@@ -800,19 +856,28 @@ function renderToday(){
   $('d-count').textContent=`${n} of ${plan.length}${P.solid?' · star earned':' · star at '+P.need}`;
   // list
   const extra=!plan.includes('wk')&&TK.wk.days.includes(dow(t))?['wk']:[];
-  const key=E.fl0+'|'+t+'|'+plan.join(',')+'|'+extra.join(',')+'|'+(sess?sess.type:'');
+  const V=vengine(),vp=V&&!V.paused?V.per[t].plan:[];
+  const key=E.fl0+'|'+t+'|'+plan.join(',')+'|'+extra.join(',')+'|'+(sess?sess.type:'')+'|'+(V?V.st0:'')+'|'+vp.join(',');
   if(key!==todayKey){todayKey=key;
     $('d-list').innerHTML=RIT.map(([r,name])=>{const ks=plan.filter(k=>TK[k].r===r);if(!ks.length)return'';return`<div class="rit" data-r="${r}"><div class="rit-h"><h2>${name}</h2><span class="sub" id="rc-${r}"></span></div>${ks.map(k=>trow(k,t)).join('')}</div>`}).join('')+
-      (extra.length?`<div class="rit"><div class="rit-h"><h2>Bonus</h2><span class="sub">Not needed for the star</span></div>${extra.map(k=>trow(k,t)).join('')}</div>`:'')}
+      (extra.length?`<div class="rit"><div class="rit-h"><h2>Bonus</h2><span class="sub">Not needed for the star</span></div>${extra.map(k=>trow(k,t)).join('')}</div>`:'')+
+      (vp.length?`<div class="rit" data-r="v"><div class="rit-h"><h2>The Voice</h2><span class="sub" id="rc-v"></span></div>${vp.map(k=>trow(k,t)).join('')}<p class="hint vfoot" id="v-foot"></p></div>`:'')}
   [...plan,...extra].forEach(k=>{const T=TK[k],ok=P.done.includes(k),r=$('tr-'+k);if(!r)return;r.classList.toggle('done',ok);
     const b=$('tb-'+k);if(b)b.textContent=ok?'+'+brickVal(k,t)*(E.missedY?2:1):(golden(t,k)?'Golden':'');
     if(T.kind==='weight')setVal($('ti-weight'),D.weight);if(T.kind==='steps')setVal($('ti-steps'),D.steps);if(T.kind==='sleep')setVal($('ti-sleep'),D.sleep);
     if(T.kind==='food')$('tv-'+k).textContent=`${protOf(D)} / ${T.goal} g`;
     if(T.kind==='water')$('tv-water').textContent=`${D.water||0} / 8`;
     if(T.kind==='workout'){$('tbtn-wk').hidden=ok;$('tv-wk').textContent=ok?'Done':''}});
+  if(vp.length){const VP=V.per[t],nk=vNew(V);
+    vp.forEach(k=>{const ok=VP.done.includes(k),r=$('tr-'+k);if(!r)return;r.classList.toggle('done',ok);
+      const b=$('tb-'+k);if(b)b.textContent=ok?'+'+brickVal(k,t)*(E.missedY?2:1):(golden(t,k)?'Golden':nk.includes(k)?'New':'')});
+    $('rc-v').textContent=`${VP.done.length} of ${vp.length}`;
+    const F=vdef(V.st0);
+    $('v-foot').textContent=V.st>V.st0?`Step ${V.st0+1} built. From tomorrow: ${vnames(vdef(V.st).add)||'same list'}.`
+      :`Step ${V.st0+1}${V.st0<VOICE.length?' of '+VOICE.length:''}: ${F.n} · ${V.cnt} of ${F.need} voice days. Separate from your tower star.`}
   document.querySelectorAll('#d-list [data-meal]').forEach(b=>b.setAttribute('aria-pressed',String(!!(D.meals&&D.meals[b.dataset.meal]))));
   RIT.forEach(([r])=>{const el=$('rc-'+r);if(!el)return;const ks=plan.filter(k=>TK[k].r===r);el.textContent=`${ks.filter(k=>P.done.includes(k)).length} of ${ks.length}`});
-  const bonus=P.done.filter(k=>!plan.includes(k)&&!extra.includes(k)).map(k=>TK[k].t),bb=$('d-bonus');bb.hidden=!bonus.length;bb.textContent=bonus.length?'Bonus bricks today: '+bonus.join(', ')+'.':'';
+  const bonus=P.done.filter(k=>!plan.includes(k)&&!extra.includes(k)&&TK[k].p!=='V').map(k=>TK[k].t),bb=$('d-bonus');bb.hidden=!bonus.length;bb.textContent=bonus.length?'Bonus bricks today: '+bonus.join(', ')+'.':'';
 }
 const doneNow=()=>{const t=today(),D=dayFor(t);wset=new Set(wos().map(w=>w.date));return Object.keys(TK).filter(k=>isDone(k,D,t))};
 function celebrate(was){
@@ -821,6 +886,7 @@ function celebrate(was){
   let msg=golden(t,k)?`Golden brick! +${v}`:`${pick(HYPE)} +${v}`;
   const r=TK[k].r,grp=P.plan.filter(x=>TK[x].r===r);
   if(P.plan.includes(k)&&grp.length>1&&grp.every(x=>P.done.includes(x)))msg=RITDONE[r];
+  if(TK[k].p==='V'){const V=vengine(),VP=V&&V.per[t];if(VP&&VP.plan.length&&VP.plan.every(x=>VP.done.includes(x)))msg=V.st>V.st0?`Voice step ${V.st0+1} built. Something new from tomorrow.`:'Voice done for today. Clear, first, finished.'}
   if(P.perfect)msg='Perfect day. +'+P.b+' bricks today. That’s a man who keeps his word.';
   toast(msg,3000);const row=$('tr-'+k);if(row){row.classList.remove('pop');void row.offsetWidth;row.classList.add('pop')}
 }
@@ -1066,6 +1132,7 @@ function renderProgress(){
     let unlock='';if(p7==null){const i=FLOORS.findIndex(F=>(F.add||[]).some(k=>TK[k].p===P));unlock=`Unlocks at Floor ${i+1}`}
     const tr=p7!=null&&prev!=null?(p7>prev?' ▲':p7<prev?' ▼':''):'';
     return `<div class="pil"><div class="row between"><div><b>${info.n}</b><div class="sub">${info.sub}</div></div><span class="big" style="font-size:26px">${p7!=null?p7+'%'+tr:'—'}</span></div><div class="pbar"><i style="width:${p7||0}%"></i></div><span class="sub">${p7!=null?'Last 30 days: '+(p30!=null?p30+'%':'—'):unlock}</span></div>`}).join('');
+  renderVoice();
   // wall
   const lim=add(monday(t),-16*7),mf=monday(E.first),W0=mf>lim?mf:lim;let wall='';for(let i=0;i<17*7;i++){const d=add(W0,i),p=E.per[d];let c='';if(d>t)c='fu';else if(d<E.first)c='pre';else if(p){c=p.shield?'sh':p.b>=13?'l4':p.b>=8?'l3':p.b>=4?'l2':p.b>=1?'l1':''}if(d===t)c+=' td';wall+=`<i class="${c}" title="${esc(short(d))}${p?': '+p.b+' bricks':''}"></i>`}
   $('p-wall').innerHTML=wall;$('p-wallsub').textContent=`${E.showN} of ${diff(E.first,t)+1} days`;
@@ -1081,13 +1148,14 @@ function renderProgress(){
     return `<div class="item"><div><b>${esc(n)}</b><div class="m">Started at ${esc(fb2(hist[0].b))} · ${hist.length} session${hist.length>1?'s':''}</div></div><span class="pill${hist.length>1&&better(best,hist[0].b,m.bw)?' ok':''}">${esc(fb2(best))}</span></div>`}).join('');
   $('s-lifts').innerHTML=lifts||'<p class="empty">Your lift numbers appear after your first logged workout.</p>';
   // trophies
+  const VV=vengine();
   const won=[];for(let m=monday(E.first);m<=monday(t);m=add(m,7)){const b=boss(m,E);if(b.won)won.push(b.name)}
   const lost=lw?START_KG-lw.weight:0;
   const ach=[['First brick',E.bricks>0],['3-day streak',E.best>=3],['7-day streak',E.best>=7],['30-day streak',E.best>=30],['66 days: habit locked',E.best>=66],
     ['100 bricks',E.bricks>=100],['500 bricks',E.bricks>=500],['1,000 bricks',E.bricks>=1000],['5,000 bricks',E.bricks>=5000],
     ['Floor 5',E.fl>=4],['Floor 10',E.fl>=9],['Floor 20',E.fl>=19],['Penthouse',E.fl>=21],
     ['First workout',all.length>=1],['10 workouts',all.length>=10],['25 workouts',all.length>=25],['First perfect day',E.perfectN>=1],
-    ['First progress photo',shots().length>=1],['2 kg down',lost>=2],['5 kg down',lost>=5],['Goal weight',!!lw&&lw.weight<=GOAL]];
+    ['First progress photo',shots().length>=1],['Voice: first step',!!VV&&VV.st>=1],['Voice: Dark Horse',!!VV&&VV.st>=VOICE.length],['2 kg down',lost>=2],['5 kg down',lost>=5],['Goal weight',!!lw&&lw.weight<=GOAL]];
   $('p-troph').innerHTML=won.map(n=>`<div class="tro on">${TROPHY}<span>Beat ${esc(n)}</span></div>`).join('')+ach.map(([n,on])=>`<div class="tro${on?' on':''}">${TROPHY}<span>${esc(n)}</span></div>`).join('');
   // check-in
   const mon=monday(t),now=week(mon),prev=week(add(mon,-7));
@@ -1099,10 +1167,34 @@ function renderProgress(){
   now.ws.forEach(w=>{const b=(w.exercises||[]).map(e=>{const m=META[e.name]||{},bb=bestOf(e.sets||[],m.bw);return bb?`${e.name} ${m.bw?bb.r+(m.sec?'s':''):kg(bb.w)+'kg×'+bb.r}`:null}).filter(Boolean);
     if(b.length)L.push(`${(PLANS[w.type]||{}).name||w.type} (${dm(w.date)}): ${b.join(', ')}`)});
   if(lwst)L.push(`Waist: ${lwst.waist} cm (${dm(lwst.date)})`);
+  if(VV){const vw=Object.keys(VV.per).filter(d=>d>=mon&&VV.per[d].solid).length;L.push(`Voice: step ${VV.st+1} (${vdef(VV.st).n}), ${VV.cnt} of ${vdef(VV.st).need} days · ${vw} voice days this week${VV.paused?' · paused':''}`)}
   $('s-ci').textContent=L.join('\n');
 }
 $('s-copy').addEventListener('click',async()=>{const t=$('s-ci').textContent;try{await navigator.clipboard.writeText(t);toast('Copied')}
   catch(e){const r=document.createRange();r.selectNodeContents($('s-ci'));const s=getSelection();s.removeAllRanges();s.addRange(r);toast('Selected. Copy from the menu')}});
+
+/* ---------- the Voice card ---------- */
+function renderVoice(){
+  const V=vengine(),el=$('p-voice');
+  if(!V){el.innerHTML=`<h2>The Voice</h2><p class="hint">Confidence, meetings, saying no and better English, built one small habit at a time, the same way as the tower. Weekdays only, so weekends stay for the gym and the reset. It never counts toward your tower star, so it can’t cost you a floor.</p>
+    <p class="hint">Start it when your tower habits feel steady. Step 1 is one thing only: say hello first.</p><button type="button" class="btn sm" data-vstart>Start the Voice</button>`;return}
+  const F=vdef(V.st),fin=V.st>=VOICE.length;
+  const lad=VOICE.map((S,i)=>{const c=i<V.st?'done':i===V.st?'on':'lock',ad=vnames(S.add||[]),rm=(S.rm||[]).length?' (replaces '+vnames(S.rm)+')':'';
+    return `<li class="${c}"><span><b>Step ${i+1}: ${esc(S.n)}</b><small>${esc(ad+rm)}</small></span><span>${i<V.st?'Built':i===V.st?V.cnt+' of '+S.need:S.need+' days'}</span></li>`}).join('');
+  el.innerHTML=`<div class="row between"><div><p class="sub">The Voice${fin?'':' · step '+(V.st+1)+' of '+VOICE.length}</p><span class="big">${esc(F.n)}</span></div><span class="pill ${V.paused?'':'gold'}">${V.paused?'Paused':V.cnt+' of '+F.need+' days'}</span></div>
+    <div class="pbar" style="margin-top:12px"><i style="width:${Math.round(V.cnt/F.need*100)}%"></i></div>
+    <p class="hint" style="margin-top:8px">${fin?'Every step built. Each Friday now brings a different weekly challenge. ':''}A voice day is a weekday where you tick every Voice task. Missed days never reset anything. ${V.vdays} voice day${V.vdays===1?'':'s'} since ${esc(dm(V.start))}.</p>
+    <ol class="vlad">${lad}</ol>
+    <p class="hint">The full guide, with what to say in each situation, is The Voice in Project Dark Horse.</p>
+    <div class="row" style="margin-top:10px"><button type="button" class="btn sm ghost" data-vpause>${V.paused?'Resume the Voice':'Pause the Voice'}</button></div>
+    <p class="hint" style="margin-top:6px">Pause it if the tower needs all of you for a while. Your step is kept.</p>`;
+}
+document.addEventListener('click',async e=>{const s=e.target.closest('[data-vstart]'),p=e.target.closest('[data-vpause]');if(!s&&!p)return;
+  const M=Object.assign({kind:'meta'},vmeta()),t=today(),wkd=WD.includes(dow(t));
+  if(s){M.start=t;M.paused=false;toast(wkd?'The Voice has started. One thing today: say hello first.':'The Voice starts on Monday. One thing: say hello first.',3500)}
+  else{M.paused=!M.paused;toast(M.paused?'Voice paused. Your step is kept.':'Voice back on.')}
+  try{await put('v-meta',M)}catch(x){toast('Could not save')}
+  todayKey='';renderToday();if(!$('v-progress').hidden)renderProgress()});
 
 /* ---------- navigation ---------- */
 const TABS=['today','train','food','body','progress'],ALIAS={home:'today',stats:'progress'};
