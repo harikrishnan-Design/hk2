@@ -749,6 +749,8 @@ function isDone(k,D,d){const T=TK[k];switch(T.kind){
   case'sleep':return(D.sleep||0)>=7;case'weight':return D.weight!=null;case'workout':return wset.has(d)}return false}
 const golden=(d,k)=>{let h=7;for(const c of d+k)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)%11===0};
 const brickVal=(k,d)=>(k==='wk'?3:1)*(golden(d,k)?3:1);
+// A day earns its star at about 80% of the plan: 2 of 3, 3 of 4, 4 of 5, 8 of 10.
+const needOf=n=>Math.max(1,Math.round(n*0.8));
 function engine(){
   const t=today();wset=new Set(wos().map(w=>w.date));
   const ks=new Set();docs.forEach((v,k)=>{if(k.startsWith('d-'))ks.add(k.slice(2))});wset.forEach(d=>ks.add(d));
@@ -757,7 +759,7 @@ function engine(){
   for(let d=first;d<=t;d=add(d,1)){
     if(d===t){fl0=fl;st0=st}
     const D=dayFor(d),plan=planFor(fl,d),done=Object.keys(TK).filter(k=>isDone(k,D,d)),inPlan=plan.filter(k=>done.includes(k)).length;
-    const need=Math.max(1,Math.ceil(plan.length*0.8)),solid=plan.length>0&&inPlan>=need,perfect=plan.length>0&&inPlan===plan.length;
+    const need=needOf(plan.length),solid=plan.length>0&&inPlan>=need,perfect=plan.length>0&&inPlan===plan.length;
     let b=done.reduce((s,k)=>s+brickVal(k,d),0);if(perfect)b+=2;
     const show=done.length>0,comeback=show&&!prev;if(comeback)b*=2;
     let shield=false;
@@ -774,7 +776,7 @@ function engine(){
 }
 function boss(mon,E){
   const idx=Math.max(0,Math.round(diff(monday(E.first),mon)/7)),cyc=Math.floor(idx/BOSSES.length);let hp=0,dmg=0;
-  for(let i=0;i<7;i++){const d=add(mon,i),p=E.per[d];if(d<E.first)continue;hp+=p?p.need:Math.max(1,Math.ceil(planFor(E.fl,d).length*0.8));if(p)dmg+=p.b}
+  for(let i=0;i<7;i++){const d=add(mon,i),p=E.per[d];if(d<E.first)continue;hp+=p?p.need:needOf(planFor(E.fl,d).length);if(p)dmg+=p.b}
   hp=Math.max(12,Math.round(hp*(0.9+0.05*Math.min(cyc,4))));
   return{idx,name:BOSSES[idx%BOSSES.length]+(cyc?' '+['','II','III','IV','V'][Math.min(cyc,4)]:''),hp,dmg,won:dmg>=hp};
 }
@@ -1157,17 +1159,18 @@ function renderProgress(){
     ['First workout',all.length>=1],['10 workouts',all.length>=10],['25 workouts',all.length>=25],['First perfect day',E.perfectN>=1],
     ['First progress photo',shots().length>=1],['Voice: first step',!!VV&&VV.st>=1],['Voice: Dark Horse',!!VV&&VV.st>=VOICE.length],['2 kg down',lost>=2],['5 kg down',lost>=5],['Goal weight',!!lw&&lw.weight<=GOAL]];
   $('p-troph').innerHTML=won.map(n=>`<div class="tro on">${TROPHY}<span>Beat ${esc(n)}</span></div>`).join('')+ach.map(([n,on])=>`<div class="tro${on?' on':''}">${TROPHY}<span>${esc(n)}</span></div>`).join('');
-  // check-in
-  const mon=monday(t),now=week(mon),prev=week(add(mon,-7));
-  const L=[`Week of ${dm(mon)}`,`Floor ${E.fl+1} (${F.n}): ${E.st} of ${F.need} days · ${E.bricks} bricks total, ${wkB} this week`,`Streak: ${E.streak} (best ${E.best}) · Boss: ${B.name} ${B.won?'defeated':hpLeft+' health left'}`,
+  // check-in: on a Monday it still reports the week that just ended
+  const ct=dow(t)===1?add(t,-1):t,mon=monday(ct),sun=add(mon,6),now=week(mon),prev=week(add(mon,-7));
+  const cB=boss(mon,E),cLeft=Math.max(0,cB.hp-cB.dmg),cwB=Object.keys(E.per).filter(d=>d>=mon&&d<=sun).reduce((s,d)=>s+E.per[d].b,0);
+  const L=[`Week of ${dm(mon)}${ct!==t?' (sent '+short(t)+')':''}`,`Floor ${E.fl+1} (${F.n}): ${E.st} of ${F.need} days · ${E.bricks} bricks total, ${cwB} this week`,`Streak: ${E.streak} (best ${E.best}) · Boss: ${cB.name} ${cB.won?'defeated':cLeft+' health left'}`,
     `Avg weight: ${now.w!=null?now.w.toFixed(1)+' kg':'not logged'}${prev.w!=null?' (last week '+prev.w.toFixed(1)+')':''}`,
     `Workouts: ${now.ws.length}${now.ws.length?' ('+now.ws.map(w=>(PLANS[w.type]||{}).name||w.type).join(', ')+')':''}`,`Protein 140 g+: ${now.pd} of 7 days`,
     `Avg steps: ${now.steps!=null?Math.round(now.steps).toLocaleString('en-IN'):'not logged'}`,`Avg sleep: ${now.sleep!=null?now.sleep.toFixed(1)+' h':'not logged'}`];
-  Object.entries(PILL).forEach(([P,info])=>{const v=pillarPct(E,P,add(t,-6),t);if(v!=null)L.push(`${info.n} (${info.sub.split(':')[0]}): ${v}%`)});
+  Object.entries(PILL).forEach(([P,info])=>{const v=pillarPct(E,P,add(ct,-6),ct);if(v!=null)L.push(`${info.n} (${info.sub.split(':')[0]}): ${v}%`)});
   now.ws.forEach(w=>{const b=(w.exercises||[]).map(e=>{const m=META[e.name]||{},bb=bestOf(e.sets||[],m.bw);return bb?`${e.name} ${m.bw?bb.r+(m.sec?'s':''):kg(bb.w)+'kg×'+bb.r}`:null}).filter(Boolean);
     if(b.length)L.push(`${(PLANS[w.type]||{}).name||w.type} (${dm(w.date)}): ${b.join(', ')}`)});
   if(lwst)L.push(`Waist: ${lwst.waist} cm (${dm(lwst.date)})`);
-  if(VV){const vw=Object.keys(VV.per).filter(d=>d>=mon&&VV.per[d].solid).length;L.push(`Voice: step ${VV.st+1} (${vdef(VV.st).n}), ${VV.cnt} of ${vdef(VV.st).need} days · ${vw} voice days this week${VV.paused?' · paused':''}`)}
+  if(VV){const vw=Object.keys(VV.per).filter(d=>d>=mon&&d<=sun&&VV.per[d].solid).length;L.push(`Voice: step ${VV.st+1} (${vdef(VV.st).n}), ${VV.cnt} of ${vdef(VV.st).need} days · ${vw} voice days this week${VV.paused?' · paused':''}`)}
   $('s-ci').textContent=L.join('\n');
 }
 $('s-copy').addEventListener('click',async()=>{const t=$('s-ci').textContent;try{await navigator.clipboard.writeText(t);toast('Copied')}
