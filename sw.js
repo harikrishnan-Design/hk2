@@ -1,5 +1,5 @@
 // Offline support: app shell is cached; Google Fonts cached on first use.
-const CACHE = 'physique-v4';
+const CACHE = 'physique-v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
