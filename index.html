@@ -449,7 +449,7 @@ const PLAY='<svg class="pl" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></s
 /* ---------- HK's plan ---------- */
 const START='2026-11-23',START_KG=76,GOAL=69,PROT=150;
 const MEALS=[
-  {k:'bf',t:'Morning',label:'Breakfast',chip:'Eggs + shake',desc:'4 boiled eggs + smoothie: 1 scoop whey, 1 banana, 250 ml water',g:50,kc:550},
+  {k:'bf',t:'Morning',label:'Breakfast',chip:'Eggs + shake',desc:'4 boiled eggs + smoothie: 1 scoop whey, 1 banana, 250 ml water. Plus 1 carrot and 2 amla (tick them on Today)',g:50,kc:550},
   {k:'lu',t:'1:30 pm',label:'Lunch',chip:'Lunch',desc:'Canteen paneer chapati + 2 boiled eggs from home',g:30,kc:650},
   {k:'sn',t:'7 pm break',label:'Snack',chip:'7 pm eggs',desc:'2 boiled eggs, or a banana',g:12,kc:150},
   {k:'di',t:'Dinner',label:'Dinner',chip:'Dinner',desc:'Non-veg tiffin: chicken or egg curry, 2 rotis, sabzi + a bowl of curd',g:38,kc:700},
@@ -461,7 +461,7 @@ const OUT=[
   {n:'Chicken biryani, 1 plate',g:30,kc:850},{n:'Butter chicken + 2 naan',g:35,kc:1100},{n:'Pizza, 3 slices',g:25,kc:800},{n:'Burger + fries',g:25,kc:900},
   {n:'Veg thali',g:15,kc:800},{n:'Masala dosa',g:8,kc:450},{n:'Chole bhature',g:15,kc:900},{n:'Drinks: 1 big beer or 2 large pegs',g:2,kc:280}];
 const outOf=d=>d&&Array.isArray(d.out)?d.out:[];
-const SHOP=[['eggs','40 eggs'],['curd','2 kg curd'],['paneer','200 g paneer'],['banana','12 to 14 bananas'],['roti','Ready rotis or bread'],['whey','Whey, if under a quarter tub'],['creatine','Creatine, if running low'],['spf','Sunscreen, if under a quarter left']];
+const SHOP=[['eggs','40 eggs'],['curd','2 kg curd'],['paneer','200 g paneer'],['banana','12 to 14 bananas'],['carrot','7 carrots'],['amla','14 amla'],['roti','Ready rotis or bread'],['whey','Whey, if under a quarter tub'],['creatine','Creatine, if running low'],['spf','Sunscreen, if under a quarter left']];
 const PLANS={
   home:{name:'Home workout',short:'Home',mins:15,rest:45,when:'Saturday and Sunday until the gym starts on 12 Dec. 15 minutes in your room, no equipment.',ex:[
     {n:'Push-ups',s:3,r:10,bw:1,max:1},{n:'Bodyweight squats',s:3,r:15,bw:1},{n:'Lunges, each leg',s:3,r:10,bw:1},{n:'Plank',s:3,r:30,bw:1,sec:1}]},
@@ -677,6 +677,8 @@ const TK={
   spf:{t:'Face wash + sunscreen',h:'SPF 30+, under the eyes too',p:'F',r:'am',kind:'tog'},
   hair:{t:'Shampoo + conditioner',h:'Keeps oil off your forehead',p:'F',r:'am',kind:'tog',days:[1,3,5,0]},
   bf:{t:'Breakfast: 4 eggs + whey shake',p:'M',r:'am',kind:'meal',m:'bf'},
+  carrot:{t:'1 carrot',h:'With breakfast. Carotenoids for a warm, healthy skin tone',p:'F',r:'am',kind:'tog',from:'2026-12-14'},
+  amla:{t:'2 amla',h:'With breakfast. Vitamin C for collagen',p:'F',r:'am',kind:'tog',from:'2026-12-14'},
   cre:{t:'Creatine 5 g',h:'In the shake or water',p:'M',r:'am',kind:'field',f:'creatine'},
   wk:{t:'Workout',p:'S',r:'gym',kind:'workout',days:[6,0]},
   p90:{t:'Protein 90 g',h:'Tap meals as you eat them',p:'M',r:'day',kind:'food',goal:90},
@@ -696,7 +698,7 @@ const TK={
   sheets:{t:'Wash towel + bedsheet',p:'X',r:'wk',kind:'tog',days:[0]},
   exfol:{t:'Gentle face scrub',h:'Once a week, no hard rubbing',p:'F',r:'wk',kind:'tog',days:[6]}};
 const FLOORS=[
-  {n:'Foundation',need:3,add:['weigh','shower','bf']},
+  {n:'Foundation',need:3,add:['weigh','shower','bf','carrot','amla']},
   {n:'Plinth',need:3,add:['night']},
   {n:'Ground floor',need:3,add:['spf']},
   {n:'First slab',need:3,add:['wk']},
@@ -772,7 +774,7 @@ function vNew(V){const t=V.t;if(V.st0===0)return diff(V.start,t)<=3?VOICE[0].add
   const u=V.ups[V.st0-1];return u&&diff(u.d,t)<=3?(vdef(V.st0).add||[]):[]}
 const vnames=ks=>ks.map(k=>TK[k].t).join(', ');
 function planFor(fl,d){const s=[],n=Math.min(fl,FLOORS.length-1);for(let i=0;i<=n;i++){const F=FLOORS[i];(F.rm||[]).forEach(k=>{const j=s.indexOf(k);if(j>=0)s.splice(j,1)});(F.add||[]).forEach(k=>{if(!s.includes(k))s.push(k)})}
-  const w=dow(d);return s.filter(k=>!TK[k].days||TK[k].days.includes(w))}
+  const w=dow(d);return s.filter(k=>(!TK[k].days||TK[k].days.includes(w))&&(!TK[k].from||d>=TK[k].from))}
 function planAll(fl){const s=[],n=Math.min(fl,FLOORS.length-1);for(let i=0;i<=n;i++){const F=FLOORS[i];(F.rm||[]).forEach(k=>{const j=s.indexOf(k);if(j>=0)s.splice(j,1)});(F.add||[]).forEach(k=>{if(!s.includes(k))s.push(k)})}return s}
 function isDone(k,D,d){const T=TK[k];switch(T.kind){
   case'tog':return!!(D.t&&D.t[k]);case'field':return!!D[T.f];case'meal':return!!(D.meals&&D.meals[T.m]);
