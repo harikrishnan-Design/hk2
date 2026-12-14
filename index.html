@@ -449,7 +449,7 @@ const PLAY='<svg class="pl" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></s
 /* ---------- HK's plan ---------- */
 const START='2026-11-23',START_KG=76,GOAL=69,PROT=150;
 const MEALS=[
-  {k:'bf',t:'Morning',label:'Breakfast',chip:'Eggs + shake',desc:'4 boiled eggs + smoothie: 1 scoop whey, 1 banana, 250 ml water. Plus 1 carrot and 2 amla (tick them on Today)',g:50,kc:550},
+  {k:'bf',t:'Morning',label:'Breakfast',chip:'Eggs + shake',desc:'4 boiled eggs + smoothie: 1 scoop whey, 1 banana, 250 ml water. Plus 1 carrot and 2 amla (one tick on Today)',g:50,kc:550},
   {k:'lu',t:'1:30 pm',label:'Lunch',chip:'Lunch',desc:'Canteen paneer chapati + 2 boiled eggs from home',g:30,kc:650},
   {k:'sn',t:'7 pm break',label:'Snack',chip:'7 pm eggs',desc:'2 boiled eggs, or a banana',g:12,kc:150},
   {k:'di',t:'Dinner',label:'Dinner',chip:'Dinner',desc:'Non-veg tiffin: chicken or egg curry, 2 rotis, sabzi + a bowl of curd',g:38,kc:700},
@@ -677,8 +677,7 @@ const TK={
   spf:{t:'Face wash + sunscreen',h:'SPF 30+, under the eyes too',p:'F',r:'am',kind:'tog'},
   hair:{t:'Shampoo + conditioner',h:'Keeps oil off your forehead',p:'F',r:'am',kind:'tog',days:[1,3,5,0]},
   bf:{t:'Breakfast: 4 eggs + whey shake',p:'M',r:'am',kind:'meal',m:'bf'},
-  carrot:{t:'1 carrot',h:'With breakfast. Carotenoids for a warm, healthy skin tone',p:'F',r:'am',kind:'tog',from:'2026-12-14'},
-  amla:{t:'2 amla',h:'With breakfast. Vitamin C for collagen',p:'F',r:'am',kind:'tog',from:'2026-12-14'},
+  glow:{t:'1 carrot + 2 amla',h:'With breakfast, for the skin glow',p:'F',r:'am',kind:'tog',from:'2026-12-14'},
   cre:{t:'Creatine 5 g',h:'In the shake or water',p:'M',r:'am',kind:'field',f:'creatine'},
   wk:{t:'Workout',p:'S',r:'gym',kind:'workout',days:[6,0]},
   p90:{t:'Protein 90 g',h:'Tap meals as you eat them',p:'M',r:'day',kind:'food',goal:90},
@@ -698,7 +697,7 @@ const TK={
   sheets:{t:'Wash towel + bedsheet',p:'X',r:'wk',kind:'tog',days:[0]},
   exfol:{t:'Gentle face scrub',h:'Once a week, no hard rubbing',p:'F',r:'wk',kind:'tog',days:[6]}};
 const FLOORS=[
-  {n:'Foundation',need:3,add:['weigh','shower','bf','carrot','amla']},
+  {n:'Foundation',need:3,add:['weigh','shower','bf','glow']},
   {n:'Plinth',need:3,add:['night']},
   {n:'Ground floor',need:3,add:['spf']},
   {n:'First slab',need:3,add:['wk']},
